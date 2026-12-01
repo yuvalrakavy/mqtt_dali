@@ -9,8 +9,8 @@ The package version remains a development candidate until a release is approved.
 
 Use Git, Python 3.11+, Rust 1.99.0 from `rust-toolchain.toml`, and a linker/std
 target for the selected OS. Cargo.lock is committed. All SDK packages pin the
-same HTTPS Git revision, `d83fa224bf04216dcde4be4102b1b2dc98fd7010`, available
-from the SDK's public `feat/dali-managed-services` branch. No sibling path checkout
+same HTTPS Git revision, `1eefcf13a11155ba3b012dd3a82cc5c1e81fe06f`, available
+from the SDK's public `master` branch. No sibling path checkout
 or unpublished local SDK commit is required. Other bridges keep their own pins.
 
 ```sh
