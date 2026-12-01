@@ -119,6 +119,14 @@ cargo run --manifest-path wait-lint/Cargo.toml -- --root <mqtt_dali> --src src -
 | `dali-uart-idle` | bounded | the DALI HAT's UART, until the bus is quiet (`hat_line::wait_for_idle`) | Each read waits at most the quiet time (termios `VTIME`, which rppal rounds down to tenths of a second, so the 10 ms before a bus command is a poll of the input queue), and the loop gives up once the bus has kept sending for `IDLE_DEADLINE` (1 s): it returns within 1 s and one read. On expiry, `HatError::NeverIdle`: the DALI command fails and its error goes to the status topic; a read error is `HatError::Read`, never a panic. Shown on fake byte sources, failing first (`a_bus_that_never_goes_quiet_ends_the_idle_wait_with_an_error`, `a_read_error_is_an_error_not_a_panic`). |
 | `dali-uart-line` | bounded | the DALI HAT's UART, for one reply line (`hat_line::read_line`) | Each byte waits at most `byte_timeout`; the line ends at its newline, or fails at `max_len` bytes, past `total`, or when it stops before its newline: it returns within `total` and one byte's wait — 1.1 s for a bus command's reply (`REPLY`), 11 s for the version query at start-up (`VERSION`, before the session exists). On expiry, `LineTooLong`, `LineDeadline` or `Truncated`: the command fails with that error (at start-up, the bridge does not start). Shown on fake byte sources, failing first (`a_reply_that_never_ends_is_cut_at_its_length_limit`, `a_reply_that_trickles_without_ending_is_cut_at_its_deadline`, `a_reply_cut_short_is_an_error`). The protocol's loops over these exchanges are bounded in total as well, not only per exchange (`dali_manager::BUS_LIMITS`): a broadcast the bus keeps answering with a collision fails after 300 sends or 10 s, and programming a short address fails once its WITHDRAW has been answered 10 times or for 5 s, its collision retries included — each within its bound and one exchange (`Collisions`, `WithdrawAnswered`; the command's error goes to the status topic). Shown on fake buses, failing first (`a_broadcast_that_keeps_colliding_fails_at_its_deadline`, `a_withdraw_that_keeps_being_answered_fails_after_its_retry_cap`, `a_withdraw_that_keeps_being_answered_fails_at_its_deadline`; through the session, `find_lights_on_a_bus_that_answers_withdraw_fails_and_the_session_goes_on`). |
 
+## Test waits
+
+`wait-lint` checks the production rows. Test-only tags name rows in this table.
+
+| Test wait | Waits on | Bound and expiry |
+|---|---|---|
+| `test-group-answer-settlement` | fresh group read snapshot and shared physical permit | The integration test waits up to three seconds total for BridgeKit's answer read to publish its sample and return the permit. It drops the snapshot guard before acquiring the permit, then releases the permit before issuing the next command. On expiry the test fails. |
+
 ## Settings
 
 ```wait-lint

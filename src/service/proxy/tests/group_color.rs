@@ -131,6 +131,30 @@ async fn group_color_native_tcp_temperature_desired_reports_uniform_mixed_and_st
                     .is_ok_and(|v| v["ColorTemperature"].as_f64() == Some(4000.0))),
         "group color lost original request cause"
     );
+    // The write can publish State before BridgeKit's follow-up answer read.
+    let mut snapshots = handle.state.clone();
+    let until = Instant::now() + Duration::from_secs(3);
+    // WAIT: test-group-answer-settlement
+    let settled = tokio::time::timeout_at(
+        until,
+        snapshots.wait_for(|snapshot| {
+            snapshot
+                .as_ref()
+                .and_then(|s| s.group_outputs.get(TARGET))
+                .is_some_and(|sample| !sample.stale && sample.report().operation == "read_group_output")
+        }),
+    )
+    .await
+    .expect("BridgeKit did not finish its group answer read")
+    .expect("service closed before the group answer read finished");
+    drop(settled);
+    // The owner publishes the sample before returning the permit.
+    // WAIT: test-group-answer-settlement
+    let permit = tokio::time::timeout_at(until, handle.permit.acquire())
+        .await
+        .expect("group answer read did not release the service permit")
+        .expect("service closed before releasing the group answer read permit");
+    drop(permit);
     handle
         .apply_colour(
             "Bus1.Outputs.Light2",

@@ -87,7 +87,7 @@ pub fn run() -> ExitCode {
         .map(|_| ())
     });
     if let Err(problem) = parsed {
-        let usage=format!("{}\nOffline: --check-config [--config <file>] [--legacy-config <file>] [--name <controller>]\n",config::usage("mqtt_dali_v2","DALI",&declared));
+        let usage=format!("{}\nOffline: --check-config [--config <file>] [--legacy-config <file>] [--name <controller>]\n",config::usage("mqtt_dali_v2","DALI","DALI",&declared));
         let (descriptor, text, code) = match problem {
             Problem::Help => (libc::STDOUT_FILENO, usage, ExitCode::SUCCESS),
             Problem::Usage(message) => (
