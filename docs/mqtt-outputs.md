@@ -121,15 +121,22 @@ Quality. Coverage is the saved inventory, not a census of every physical
 member. MembershipMatches compares actual membership to saved intent; group
 control never repairs it. KnownMembers is a lower bound for partial membership.
 
-A group has no gear of its own, so its Available says whether a command to it
-can reach somebody. It is true when, in the last sample, a fixture answered
-that is in the group as far as that sample knows: one whose membership reading
-says so, or a saved member whose membership reading is unresolved. A fixture
-that answered and is outside the group does not count. It is false when no such
-fixture answered (which includes an `empty` group) or the bus cannot be used,
-and null when the group was never sampled or was last sampled at an older
-inventory revision; any saved inventory change, not only a membership change,
-returns it to null until the next sample. Invalidation leaves Available as it was.
+A group has no gear of its own, so its Available is reachability inferred from
+its last sample of the saved roster. On an unusable bus it is always false. On
+a usable bus it is:
+
+- true when a fixture answered that is in the group as far as that sample
+  knows: one whose membership reading says so, or a saved member whose
+  membership reading is unresolved. A fixture that answered and is outside the
+  group does not count;
+- false when no such fixture answered, which includes an `empty` group;
+- null when the group was never sampled, or was last sampled at an older
+  inventory revision. Any saved inventory change, not only a membership change,
+  returns it to null until the next sample.
+
+Invalidation leaves Available as it was. A physical member that is not in the
+saved inventory supplies no evidence: a native group command can still reach it
+while Available is false.
 
 Missing/MASK/collided evidence is partial or unavailable. Invalidated evidence
 is stale, and an unsampled mapping is unobserved. Scalar values and mixed flags
@@ -237,7 +244,8 @@ sampled target on a usable bus: a target never sampled stays `unobserved` with
 Available null, and a bus that becomes unusable makes Available false. A later
 poll or a refresh reads the fixtures again. A fixture that stops answering
 therefore keeps Available=true until that read; polling shares one time budget
-across the bus, so the read can come later than the next poll.
+across the controller's enabled targets, other buses included, so the read can
+come later than the next poll.
 
 Gate usable values by `Quality` being `current`, and by the controller's BridgeKit
 Active/Status. BridgeKit merges properties: old PowerState/Brightness may remain
