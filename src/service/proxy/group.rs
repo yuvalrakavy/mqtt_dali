@@ -82,7 +82,7 @@ pub(super) async fn apply(
             .map_err(op_error)?,
     )?;
     let state = accepted(&proxy.snapshot()?, target, &observed, deadline)?;
-    let base = state.state.values.get("Available") == Some(&Value::Bool(true));
+    let base = state.state.values.get("Quality") == Some(&Value::from("current"));
     let color = state.state.values.get("ColorAvailable") == Some(&Value::Bool(true));
     let current = match intent {
         output::WriteIntent::Base(_) => base,
@@ -133,10 +133,24 @@ pub(super) fn projections(snapshot: &Snapshot) -> Vec<ContextualState> {
                     q => q,
                 })
             };
-            let available = quality == "current";
-            let control = sample.filter(|_| available);
+            // A group has no gear of its own: it is reachable when a command to it
+            // can reach somebody, that is when a fixture of its roster answered the
+            // last sample. Invalidation keeps that verdict; a sample of an older
+            // member list, or none, leaves it unknown. Quality gates the values.
+            // Nothing answers on a bus that cannot be used.
+            let available = match observation {
+                _ if !state::lifecycle(snapshot, bus) => Value::Bool(false),
+                None => Value::Null,
+                Some(o) if o.report().revision != snapshot.model.inventory().revision => {
+                    Value::Null
+                }
+                Some(o) => o.report().values.as_ref().map_or(Value::Null, |v| {
+                    Value::Bool(matches!(v.quality, "uniform" | "mixed" | "partial"))
+                }),
+            };
+            let control = sample.filter(|_| quality == "current");
             let mut values = PropertyMap::from_iter([
-                ("Available".into(), Value::Bool(available)),
+                ("Available".into(), available),
                 ("Quality".into(), Value::from(quality)),
                 ("Coverage".into(), Value::from("saved_inventory")),
                 (

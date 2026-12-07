@@ -75,10 +75,11 @@ across the bus, including for group scope
 because physical membership may differ from saved groups. Failed/cancelled recalls
 that might have reached the wire also invalidate them. Admission happens before
 any possible send, so a caller timeout cannot expose old values as current while
-the UART owner is still cleaning up. State then follows the
-existing Available=false/Quality=stale contract; stale colour fields are null.
+the UART owner is still cleaning up. State then reports Quality=stale with
+Available unchanged (see [observed State](mqtt-outputs.md#understanding-observed-state));
+stale colour fields are null.
 Base PowerState/Brightness may remain merged last-known values, gated by
-availability. Refresh obtains actual readback; no old desired command is replayed.
+Quality. Refresh obtains actual readback; no old desired command is replayed.
 Recall is refused while a continuing fixture on that bus is being identified,
 including Blink dwell/restoration. Stop identification before recall.
 

@@ -487,7 +487,7 @@ async fn invalid_atomic_maps_and_retired_tokens_never_partially_change_a_fixture
 }
 
 #[test]
-fn answered_mask_is_not_current_mqtt_availability_or_invented_power() {
+fn answered_mask_is_reachable_and_invents_no_power() {
     use crate::atx::transactions::BusReply;
     use crate::dali::gear::Query;
     let mut snapshot =
@@ -529,8 +529,8 @@ fn answered_mask_is_not_current_mqtt_availability_or_invented_power() {
         .insert("Bus1.Outputs.Light1".into(), observation);
     let values = &state::projections(&snapshot)[0].state.values;
     assert_eq!(
-        values["Available"], false,
-        "answered MASK became usable MQTT availability"
+        values["Available"], true,
+        "a fixture that answered MASK was reported unreachable"
     );
     assert_eq!(values["Quality"], "partial");
     assert!(

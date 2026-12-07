@@ -114,10 +114,11 @@ async fn group_scalar_literal_ignored_write_unknowns_and_pre_send_cut_are_truthf
         cut.load(Ordering::SeqCst),
         "group actual was not invalidated before the individual native send"
     );
-    let stale = values(&broker, |v| {
-        v["Available"] == false && v["Quality"] == "stale"
-    })
-    .await;
+    let stale = values(&broker, |v| v["Quality"] == "stale").await;
+    assert_eq!(
+        stale["Available"], true,
+        "invalidating the group reading made an answering group unreachable"
+    );
     for field in [
         "PowerState",
         "Brightness",
@@ -131,12 +132,12 @@ async fn group_scalar_literal_ignored_write_unknowns_and_pre_send_cut_are_truthf
             "stale merged group retained old evidence: {field}"
         );
     }
-    for (fault, quality) in [
-        (1, "partial"),
-        (2, "partial"),
-        (3, "partial"),
-        (4, "empty"),
-        (5, "unavailable"),
+    for (fault, quality, reachable) in [
+        (1, "partial", true),
+        (2, "partial", true),
+        (3, "partial", true),
+        (4, "empty", false),
+        (5, "unavailable", false),
     ] {
         mode.store(fault, Ordering::SeqCst);
         assert!(
@@ -145,10 +146,11 @@ async fn group_scalar_literal_ignored_write_unknowns_and_pre_send_cut_are_truthf
                 .get("error")
                 .is_none()
         );
-        let state = values(&broker, |v| {
-            v["Available"] == false && v["Quality"] == quality
-        })
-        .await;
+        let state = values(&broker, |v| v["Quality"] == quality).await;
+        assert_eq!(
+            state["Available"], reachable,
+            "group reachability under {quality} evidence (fault {fault})"
+        );
         assert!(
             state["PowerState"].is_null() && state["Brightness"].is_null(),
             "unknown/empty group became Off or maximum"

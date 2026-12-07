@@ -199,10 +199,11 @@ async fn group_scalar_refresh_separates_mixed_power_and_brightness_and_clears_mi
         .await
         .get("error")
         .is_none());
-    let state = values(&broker, |v| {
-        v["Available"] == false && v["Quality"] == "partial"
-    })
-    .await;
+    let state = values(&broker, |v| v["Quality"] == "partial").await;
+    assert_eq!(
+        state["Available"], true,
+        "one silent member made the whole group unreachable"
+    );
     for field in [
         "PowerState",
         "Brightness",
@@ -321,6 +322,89 @@ async fn group_scalar_invalid_maps_retired_tokens_and_disabled_bus_never_partial
             .await
             .unwrap()["buses"][0]["outputs"][0]["level"],
         100
+    );
+    assert!(running.stop().await);
+    emulator.emulator.close().await.unwrap();
+}
+
+// gh #592. holds: docs/mqtt-outputs.md#understanding-observed-state, key: a
+// group write invalidates the bus's readings without making its fixtures unreachable.
+#[tokio::test]
+async fn group_write_leaves_members_reachable_and_marks_their_reading_stale() {
+    const MEMBER: &str = "DALI/State/Controller/Bus1.Outputs.Light1";
+    fn with_quality(broker: &FakeBroker, topic: &str, quality: &str) -> Option<Value> {
+        broker
+            .received_on(topic)
+            .iter()
+            .rev()
+            .map(|m| serde_json::from_slice::<Value>(&m.payload).unwrap())
+            .find(|v| v["Quality"] == quality)
+    }
+    let fixture = Fixture::new();
+    let (emulator, broker, running, _handle) = boot(
+        &fixture,
+        json!({"version":1,"buses":[{"number":0,"outputs":[
+        {"id":"member","short_address":0,"groups":1,"level":100}]}]}),
+    )
+    .await;
+    assert!(
+        broker
+            .wait_until(Duration::from_secs(3), |b| with_quality(
+                b,
+                STATE,
+                "unobserved"
+            )
+            .is_some())
+            .await,
+        "the unsampled group never published its State"
+    );
+    assert_eq!(
+        with_quality(&broker, STATE, "unobserved").unwrap()["Available"],
+        Value::Null,
+        "a group never asked was given a reachability verdict"
+    );
+
+    assert!(broker.send_with(
+        "DALI/Command/Controller",
+        r#"{"target":"Bus1.Outputs.Light1","command":"refresh"}"#,
+        &SendOptions::default().response_topic("test/gh592/member")
+    ));
+    assert!(
+        broker
+            .wait_until(Duration::from_secs(3), |b| with_quality(
+                b, MEMBER, "current"
+            )
+            .is_some())
+            .await,
+        "the member's first reading did not reach MQTT"
+    );
+    assert_eq!(
+        with_quality(&broker, MEMBER, "current").unwrap()["Available"],
+        true
+    );
+
+    assert!(broker.publish(
+        &format!("DALI/Desired/Controller/{TARGET}/Brightness"),
+        "0.25",
+        &SendOptions::default()
+            .user_property("target-generation", context(1).generation().unwrap())
+    ));
+    values(&broker, |v| v["Quality"] == "current").await;
+    assert!(
+        broker
+            .wait_until(Duration::from_secs(3), |b| b
+                .received_on(MEMBER)
+                .last()
+                .is_some_and(|m| serde_json::from_slice::<Value>(&m.payload)
+                    .is_ok_and(|v| v["Quality"] == "stale")))
+            .await,
+        "the group write did not invalidate the member's reading"
+    );
+    let stale: Value =
+        serde_json::from_slice(&broker.received_on(MEMBER).last().unwrap().payload).unwrap();
+    assert_eq!(
+        stale["Available"], true,
+        "a group write made a healthy member unreachable"
     );
     assert!(running.stop().await);
     emulator.emulator.close().await.unwrap();

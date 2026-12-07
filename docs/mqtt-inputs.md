@@ -120,6 +120,11 @@ values and resolution metadata; absolute event State remains raw until refreshed
 A newer native observation wins over an in-flight query's older latched value.
 Polling never produces a button action.
 
+An input's Available is not the reachability that an
+[output's](mqtt-outputs.md#understanding-observed-state) is: it also requires a
+supported, current value, so a stale or unsupported input reads false. This is a
+known limit; consumers that need an input's reachability use the controller's
+Active/Status.
 Query Available requires a complete supported/type-matched current value.
 Metadata-only replies use false/partial, no type reply false/unavailable, and a
 changed physical type false/type_mismatch. Unknown types and incompatible button/

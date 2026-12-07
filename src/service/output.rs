@@ -66,6 +66,12 @@ impl Observation {
             && matches!(self.actual_level, Some(QueryReply::Value(_)))
             && matches!(self.status, Some(QueryReply::Value(_)))
     }
+    /// The gear answered the most recent query of it. Invalidation keeps this:
+    /// it retires the values that were read and says nothing about the gear.
+    pub fn answered(&self) -> bool {
+        matches!(self.actual_level, Some(QueryReply::Value(_)))
+            || matches!(self.status, Some(QueryReply::Value(_)))
+    }
     pub fn power(&self) -> Option<bool> {
         self.brightness().map(|level| level > 0.0)
     }

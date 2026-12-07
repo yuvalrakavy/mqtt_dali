@@ -141,13 +141,20 @@ pub(super) fn projections(snapshot: &Snapshot) -> Vec<ContextualState> {
                     output::Quality::Stale => "stale",
                 },
             };
-            // Library available() counts answered MASK evidence; wire availability
-            // additionally requires usable current power/brightness values.
+            // Wire Available is reachability: whether the gear answered the most
+            // recent query of it, unknown until it has been asked. How fresh and
+            // complete the reading is belongs to Quality, which alone gates the
+            // control values below. Nothing answers on a bus that cannot be used.
+            let available = match observation {
+                _ if !lifecycle(snapshot, bus) => Value::Bool(false),
+                None => Value::Null,
+                Some(value) => Value::Bool(value.answered()),
+            };
             let controls = observation
                 .filter(|_| quality == "current")
                 .and_then(|value| Some((value.power()?, value.brightness()?)));
             let mut values = PropertyMap::from_iter([
-                ("Available".into(), Value::Bool(controls.is_some())),
+                ("Available".into(), available),
                 ("Quality".into(), Value::String(quality.into())),
             ]);
             if let Some((power, brightness)) = controls {

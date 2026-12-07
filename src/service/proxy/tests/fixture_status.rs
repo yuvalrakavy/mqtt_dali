@@ -111,7 +111,7 @@ fn fixture_status_remains_current_when_level_is_mask_and_ff_status_is_not_mask()
         Some(&json!("current")),
         "level MASK suppressed independently current status"
     );
-    assert_eq!(v["Available"], false);
+    assert_eq!(v["Available"], true, "an answering fixture read unreachable");
     assert_eq!(v["LampFailure"], true);
     assert!(!v.contains_key("PowerState"));
     let v = projected(&snapshot(Some(BusReply::Value(255)), 100));
@@ -164,6 +164,67 @@ fn fixture_status_properties_are_read_only_desired_values() {
     }
 }
 
+// holds: docs/mqtt-outputs.md#understanding-observed-state, key: Available is
+// whether the gear answered; Quality is how fresh and complete the reading is.
+#[test]
+fn available_is_reachability_and_quality_is_freshness() {
+    let current = snapshot(Some(BusReply::Value(4)), 128);
+    let v = projected(&current);
+    assert_eq!(v["Available"], true, "a current fixture read unreachable");
+    assert_eq!(v["Quality"], "current");
+
+    // A group write, a scene recall and a UART reorder all invalidate this way.
+    let mut stale = current.clone();
+    stale
+        .outputs
+        .get_mut(TARGET)
+        .unwrap()
+        .invalidate("native group command requires fresh actual readback");
+    let v = projected(&stale);
+    assert_eq!(
+        v["Available"], true,
+        "invalidating a reading made a healthy fixture unreachable"
+    );
+    assert_eq!(v["Quality"], "stale");
+    assert!(
+        !v.contains_key("PowerState") && !v.contains_key("Brightness"),
+        "a stale reading was republished as a current value"
+    );
+
+    let mut unseen = current.clone();
+    unseen.outputs.clear();
+    let v = projected(&unseen);
+    assert_eq!(
+        v["Available"],
+        Value::Null,
+        "a fixture never asked was given a reachability verdict"
+    );
+    assert_eq!(v["Quality"], "unobserved");
+
+    let mut silent = current.clone();
+    {
+        let o = silent.outputs.get_mut(TARGET).unwrap();
+        o.actual_level = None;
+        o.status = None;
+        o.quality = output::Quality::Unavailable;
+    }
+    let v = projected(&silent);
+    assert_eq!(
+        v["Available"], false,
+        "a fixture that did not answer read reachable"
+    );
+    assert_eq!(v["Quality"], "unavailable");
+
+    let mut down = current.clone();
+    down.hardware = Hardware::Closed;
+    let v = projected(&down);
+    assert_eq!(
+        v["Available"], false,
+        "a fixture behind an unusable bus read reachable"
+    );
+    assert_eq!(v["Quality"], "stale");
+}
+
 #[test]
 fn output_type_capabilities_are_independent_and_clear_when_evidence_is_retired() {
     for (kind, switching, emergency) in [(7, true, false), (1, false, true), (0, false, false)] {
@@ -172,8 +233,8 @@ fn output_type_capabilities_are_independent_and_clear_when_evidence_is_retired()
         let values = projected(&current);
         assert_eq!(values["SwitchingSupported"], switching);
         assert_eq!(values["EmergencySupported"], emergency);
-        assert_eq!(
-            values["Available"], false,
+        assert!(
+            !values.contains_key("Brightness"),
             "type evidence fabricated usable brightness"
         );
         for retired in ["stale", "disconnected", "generation", "missing"] {

@@ -173,7 +173,11 @@ async fn web_observed_output_jobs_change_real_lights_and_project_actual_values()
     hardware_ready(&fixture).await;
     let (cookie, csrf) = fixture.login().await;
     let initial = state(&fixture, &cookie, OUTPUT).await;
-    assert_eq!(initial["values"]["Available"], false);
+    assert_eq!(
+        initial["values"]["Available"],
+        Value::Null,
+        "an output never asked was given a reachability verdict"
+    );
     let applied = run(
         &fixture,
         &cookie,

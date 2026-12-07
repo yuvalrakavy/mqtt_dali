@@ -115,15 +115,23 @@ membership and actual level/status across the complete saved bus roster:
 ```
 
 This group is uniformly On but its actual brightness values differ. No average
-is invented. Complete mixed evidence has Available=true; each mixed scalar is
+is invented. Complete mixed evidence has Quality=current; each mixed scalar is
 null with its own mixed flag true. Consumers check the property as well as
-availability. Coverage is the saved inventory, not a census of every physical
+Quality. Coverage is the saved inventory, not a census of every physical
 member. MembershipMatches compares actual membership to saved intent; group
 control never repairs it. KnownMembers is a lower bound for partial membership.
 
-Empty groups have Available=false/Quality=empty; missing/MASK/collided evidence
-is partial or unavailable. Invalidated evidence is stale, and an unsampled mapping
-is unobserved. Scalar values and mixed flags are explicitly null whenever no
+A group has no gear of its own, so its Available says whether a command to it
+can reach somebody: true when at least one fixture of the saved roster answered
+the last sample (Quality current or partial), false when none did
+(`unavailable`), when the group is `empty` or when the bus cannot be used, and
+null when the group was never sampled or was last sampled against an older
+member list. With partial evidence membership itself may be unresolved, so any
+answering roster fixture counts. Invalidation leaves Available as it was.
+
+Missing/MASK/collided evidence is partial or unavailable. Invalidated evidence
+is stale, and an unsampled mapping is unobserved. Scalar values and mixed flags
+are explicitly null whenever no
 complete aggregate is usable, clearing older merged State. Stale/unobserved
 counts and comparisons are also null. Empty/missing never means Off.
 
@@ -199,20 +207,39 @@ the requested brightness or still be fading; State reports its sampled result.
 The HAT's ordinary `N` response alone never establishes the requested brightness.
 Level and status are sequential samples, not an atomic physical snapshot.
 
-| Quality | Current control values available? |
+`Available` and `Quality` answer two different questions.
+
+`Available` says whether the fixture can be reached: did it answer the last time
+the bridge asked it?
+
+| Available | Meaning |
 |---|---|
-| `current` | Yes, when Available is true |
+| `true` | The fixture answered the most recent query of it, level or status, MASK included |
+| `false` | The most recent query went unanswered, or its bus cannot be used (disabled, no bus power, HAT not ready) |
+| `null` | The bridge has not asked this saved mapping yet |
+
+`Quality` says how fresh and complete the reading is.
+
+| Quality | Current control values usable? |
+|---|---|
+| `current` | Yes |
 | `partial` | No; some evidence is missing or the fixture answered MASK |
 | `unavailable` | No usable query evidence |
 | `stale` | Earlier evidence was invalidated by bus, UART or mapping changes |
 | `unobserved` | No sample for this saved mapping yet |
 
-Gate usable State by `Available`, and by the controller's BridgeKit Active/Status.
-BridgeKit merges properties: after an outage, old PowerState/Brightness may remain
-in retained State as last-known values with Available=false. They are not a new
-off reading. A missing fixture stays in Inventory and does not prevent controlling
-another healthy fixture. Available is not a certification that a fixture is
-fault-free. Saved inventory alone never proves physical presence.
+A group write, a scene recall or a write to another fixture invalidates the
+readings of the bus: their Quality becomes `stale` and Available stays as it was,
+because nothing was learned about whether the fixtures answer. The next poll or
+refresh reads them again. A fixture that stops answering therefore keeps
+Available=true until that read, at most one poll period.
+
+Gate usable values by `Quality` being `current`, and by the controller's BridgeKit
+Active/Status. BridgeKit merges properties: old PowerState/Brightness may remain
+in retained State as last-known values while Quality is not `current`. They are
+not a new off reading. A missing fixture stays in Inventory and does not prevent
+controlling another healthy fixture. Available is not a certification that a
+fixture is fault-free. Saved inventory alone never proves physical presence.
 
 Individual output State also includes the fixture's reported status:
 
