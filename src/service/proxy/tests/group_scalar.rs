@@ -327,6 +327,49 @@ async fn group_scalar_invalid_maps_retired_tokens_and_disabled_bus_never_partial
     emulator.emulator.close().await.unwrap();
 }
 
+// gh #592. holds: docs/mqtt-outputs.md#hardware-groups, key: a fixture that
+// answers and says it is outside the group does not make the group reachable.
+#[tokio::test]
+async fn group_is_unreachable_when_only_a_confirmed_non_member_answers() {
+    let fixture = Fixture::new();
+    fixture.add_output(1, "Light2");
+    let (emulator, broker, running, _handle) = boot(
+        &fixture,
+        json!({"version":1,"buses":[{"number":0,"outputs":[
+        {"id":"member","short_address":0,"groups":1,"level":100},
+        {"id":"outsider","short_address":1,"groups":0,"level":150}]}]}),
+    )
+    .await;
+    assert!(refresh(&broker, "test/gh592/both", None)
+        .await
+        .get("error")
+        .is_none());
+    let state = values(&broker, |v| v["Quality"] == "current").await;
+    assert_eq!(state["Available"], true);
+    emulator
+        .emulator
+        .control(
+            Control::SetAddress {
+                id: "member".into(),
+                short_address: None,
+            },
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert!(refresh(&broker, "test/gh592/outsider-only", None)
+        .await
+        .get("error")
+        .is_none());
+    let state = values(&broker, |v| v["Quality"] == "partial").await;
+    assert_eq!(
+        state["Available"], false,
+        "a group whose only member is silent read reachable because another fixture answered"
+    );
+    assert!(running.stop().await);
+    emulator.emulator.close().await.unwrap();
+}
+
 // gh #592. holds: docs/mqtt-outputs.md#understanding-observed-state, key: a
 // group write invalidates the bus's readings without making its fixtures unreachable.
 #[tokio::test]

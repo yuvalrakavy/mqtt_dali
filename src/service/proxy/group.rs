@@ -103,6 +103,24 @@ pub(super) async fn apply(
     Ok(())
 }
 
+/// A fixture that is in the group, as far as the sample knows, answered it: one
+/// whose membership reading says so, or a saved member whose membership reading
+/// is unresolved. A fixture that answered and is outside the group does not count.
+fn reachable(report: &group_output::Report) -> bool {
+    use crate::service::scenes::Reading;
+    report.members.iter().any(|m| {
+        m.member.unwrap_or(m.expected_member)
+            && [
+                &m.membership_low,
+                &m.membership_high,
+                &m.actual_level,
+                &m.status,
+            ]
+            .into_iter()
+            .any(|r| matches!(r, Some(Reading::Value { .. } | Reading::Mask { .. })))
+    })
+}
+
 pub(super) fn projections(snapshot: &Snapshot) -> Vec<ContextualState> {
     let table = routing::generations(&snapshot.model);
     snapshot
@@ -134,19 +152,17 @@ pub(super) fn projections(snapshot: &Snapshot) -> Vec<ContextualState> {
                 })
             };
             // A group has no gear of its own: it is reachable when a command to it
-            // can reach somebody, that is when a fixture of its roster answered the
-            // last sample. Invalidation keeps that verdict; a sample of an older
-            // member list, or none, leaves it unknown. Quality gates the values.
-            // Nothing answers on a bus that cannot be used.
+            // can reach somebody (`reachable`). Invalidation keeps that verdict; a
+            // sample of an older inventory revision, or none, leaves it unknown.
+            // Quality gates the values. Nothing answers on a bus that cannot be used.
             let available = match observation {
                 _ if !state::lifecycle(snapshot, bus) => Value::Bool(false),
                 None => Value::Null,
                 Some(o) if o.report().revision != snapshot.model.inventory().revision => {
                     Value::Null
                 }
-                Some(o) => o.report().values.as_ref().map_or(Value::Null, |v| {
-                    Value::Bool(matches!(v.quality, "uniform" | "mixed" | "partial"))
-                }),
+                Some(o) if o.report().values.is_none() => Value::Null,
+                Some(o) => Value::Bool(reachable(o.report())),
             };
             let control = sample.filter(|_| quality == "current");
             let mut values = PropertyMap::from_iter([

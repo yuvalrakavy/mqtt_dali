@@ -122,12 +122,14 @@ member. MembershipMatches compares actual membership to saved intent; group
 control never repairs it. KnownMembers is a lower bound for partial membership.
 
 A group has no gear of its own, so its Available says whether a command to it
-can reach somebody: true when at least one fixture of the saved roster answered
-the last sample (Quality current or partial), false when none did
-(`unavailable`), when the group is `empty` or when the bus cannot be used, and
-null when the group was never sampled or was last sampled against an older
-member list. With partial evidence membership itself may be unresolved, so any
-answering roster fixture counts. Invalidation leaves Available as it was.
+can reach somebody. It is true when, in the last sample, a fixture answered
+that is in the group as far as that sample knows: one whose membership reading
+says so, or a saved member whose membership reading is unresolved. A fixture
+that answered and is outside the group does not count. It is false when no such
+fixture answered (which includes an `empty` group) or the bus cannot be used,
+and null when the group was never sampled or was last sampled at an older
+inventory revision; any saved inventory change, not only a membership change,
+returns it to null until the next sample. Invalidation leaves Available as it was.
 
 Missing/MASK/collided evidence is partial or unavailable. Invalidated evidence
 is stale, and an unsampled mapping is unobserved. Scalar values and mixed flags
@@ -230,9 +232,12 @@ the bridge asked it?
 
 A group write, a scene recall or a write to another fixture invalidates the
 readings of the bus: their Quality becomes `stale` and Available stays as it was,
-because nothing was learned about whether the fixtures answer. The next poll or
-refresh reads them again. A fixture that stops answering therefore keeps
-Available=true until that read, at most one poll period.
+because nothing was learned about whether the fixtures answer. This holds for a
+sampled target on a usable bus: a target never sampled stays `unobserved` with
+Available null, and a bus that becomes unusable makes Available false. A later
+poll or a refresh reads the fixtures again. A fixture that stops answering
+therefore keeps Available=true until that read; polling shares one time budget
+across the bus, so the read can come later than the next poll.
 
 Gate usable values by `Quality` being `current`, and by the controller's BridgeKit
 Active/Status. BridgeKit merges properties: old PowerState/Brightness may remain

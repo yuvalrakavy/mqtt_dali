@@ -613,6 +613,16 @@ async fn scene_operations_mqtt_reads_off_and_mask_without_activation_then_recall
             "recall left cached fixture values current"
         );
     }
+    assert!(
+        broker
+            .wait_until(Duration::from_secs(2), |b| b
+                .received_on(&format!("DALI/State/Controller/{OUTPUT}"))
+                .last()
+                .is_some_and(|m| serde_json::from_slice::<serde_json::Value>(&m.payload)
+                    .is_ok_and(|v| v["Quality"] == "stale" && v["Available"] == true)))
+            .await,
+        "a scene recall made an answering fixture unreachable on the wire"
+    );
     let result = call(
         &broker,
         json!({"command":"recall_scene","target":SCENE,"expected_revision":3}),

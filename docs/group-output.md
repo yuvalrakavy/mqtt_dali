@@ -106,7 +106,10 @@ Work keeps one original permit/context/deadline/stamp through physical settlemen
 bounded to15 seconds within the caller's deadline. Before possible mutation and
 again at settlement, cached actual output/colour samples on that bus become stale.
 This prevents old individual values staying current after a native group command,
-including one whose caller disappeared. Ordinary individual readbacks repopulate
+including one whose caller disappeared. On MQTT a stale sample shows as
+Quality=stale, which is what gates the values; the target's Available, its
+reachability, is not changed by it (see
+[observed State](mqtt-outputs.md#understanding-observed-state)). Ordinary individual readbacks repopulate
 that cache. Accepted group commands also update the group State cache, preserving
 the original observation and physical stamp. The richer report is distinct from
 the aggregate scalar State stream. Other buses, input measurements, queued button activity and configuration
