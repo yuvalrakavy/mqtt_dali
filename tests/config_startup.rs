@@ -6,9 +6,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// A hang guard, measured from `spawn()`, not a latency promise: exec of a
-/// just-linked binary (code-signature check, page-in) under a parallel run is
-/// not bounded by the bridge. It only has to be shorter than "never".
+/// A hang guard, not a latency promise. Its timer starts after `spawn()`
+/// returns, so it leaves headroom for a delayed start: the first launch of a
+/// just-linked binary measured about 0.9 s cold against 6-9 ms warm. It only
+/// has to be shorter than "never".
 const HANG_BOUND: Duration = Duration::from_secs(30);
 
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
@@ -233,8 +234,19 @@ fn invalid_current_file_is_an_error_and_is_not_replaced() {
 #[test]
 fn unfinished_v2_runtime_never_falls_through_to_legacy_startup() {
     let fixture = Fixture::new();
-    let child = fixture.command().spawn().unwrap();
-    assert!(!ChildGuard(child).finish(HANG_BOUND).success());
+    let stderr_path = fixture.0.join("stderr.txt");
+    let child = fixture
+        .command()
+        .stderr(Stdio::from(fs::File::create(&stderr_path).unwrap()))
+        .spawn()
+        .unwrap();
+    let status = ChildGuard(child).finish(HANG_BOUND);
+    assert_eq!(status.code(), Some(2));
+    let stderr = fs::read_to_string(&stderr_path).unwrap();
+    assert!(
+        stderr.starts_with("mqtt_dali_v2: `--instance` is required"),
+        "not the v2 usage diagnostic: {stderr}"
+    );
     assert!(!fixture.0.join("dali.json").exists());
     assert!(!fixture.0.join("dali.v2.json").exists());
 }

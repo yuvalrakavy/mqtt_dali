@@ -4,8 +4,8 @@ fn main() -> std::process::ExitCode {
     mqtt_dali::daemon::run()
 }
 
-/// Debug-only test seam: stand in for a slow exec of a just-linked binary
-/// (code-signature check, page-in) by sleeping before anything else runs.
+/// Debug-only test seam: a delay before daemon initialization, to reproduce a
+/// delayed start of the process.
 /// A release binary never examines this variable.
 #[cfg(debug_assertions)]
 fn start_delay() {
