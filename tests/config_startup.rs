@@ -6,6 +6,11 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+/// A hang guard, measured from `spawn()`, not a latency promise: exec of a
+/// just-linked binary (code-signature check, page-in) under a parallel run is
+/// not bounded by the bridge. It only has to be shorter than "never".
+const HANG_BOUND: Duration = Duration::from_secs(30);
+
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture(PathBuf);
@@ -229,7 +234,7 @@ fn invalid_current_file_is_an_error_and_is_not_replaced() {
 fn unfinished_v2_runtime_never_falls_through_to_legacy_startup() {
     let fixture = Fixture::new();
     let child = fixture.command().spawn().unwrap();
-    assert!(!ChildGuard(child).finish(Duration::from_secs(2)).success());
+    assert!(!ChildGuard(child).finish(HANG_BOUND).success());
     assert!(!fixture.0.join("dali.json").exists());
     assert!(!fixture.0.join("dali.v2.json").exists());
 }
@@ -255,7 +260,7 @@ fn stalled_configuration_worker_does_not_hold_process_exit() {
         .spawn()
         .unwrap();
     let mut child = ChildGuard(child);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + HANG_BOUND;
     let _hold = loop {
         match fs::OpenOptions::new()
             .write(true)
